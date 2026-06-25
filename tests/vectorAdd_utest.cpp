@@ -26,7 +26,13 @@ TEST(vectorAdd, MatchesCpuReferenceForLargeInput) {
     cudaMemcpy(b_device, b.data(), n * sizeof(float), cudaMemcpyHostToDevice);
     cudaMemset(out_device, 0, n * sizeof(float));
 
+    cudaEvent_t start, stop;
+    cudaEventCreate(&start);
+    cudaEventCreate(&stop);
+
+    cudaEventRecord(start);
     vectorAdd(a_device, b_device, out_device, n);
+    cudaEventRecord(stop);
 
     cudaMemcpy(out.data(), out_device, n * sizeof(float), cudaMemcpyDeviceToHost);
 
@@ -34,7 +40,14 @@ TEST(vectorAdd, MatchesCpuReferenceForLargeInput) {
         EXPECT_FLOAT_EQ(out[i], a[i] + b[i]) << "mismatch at index " << i;
     }
 
+    cudaEventSynchronize(stop);
+    float milliseconds = 0;
+    cudaEventElapsedTime(&milliseconds, start, stop);
+    std::cout << "Time taken for vectorAdd kernel: " << milliseconds << " ms" << std::endl;
+
     cudaFree(a_device);
     cudaFree(b_device);
     cudaFree(out_device);
+    cudaEventDestroy(start);
+    cudaEventDestroy(stop);
 }
