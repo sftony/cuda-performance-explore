@@ -4,7 +4,7 @@ A CMake-managed C++/CUDA playground for **comparing the execution speed of diffe
 implementations of the same function**, in order to discover which implementation
 principles perform best on the GPU.
 
-The idea: for a given operation (e.g. `vector_add`), write several alternative CUDA
+The idea: for a given operation (e.g. `vectorAdd`), write several alternative CUDA
 implementations, verify they all produce the same result, then measure and compare how
 fast each one runs. Over many such experiments the project builds up a practical sense
 of what makes a CUDA kernel fast.
@@ -20,18 +20,18 @@ CMakeLists.txt        Top-level project (languages CXX + CUDA)
 CMakePresets.json     Presets: Visual Studio 2022 generator + Debug/Release build & test
 src/
   CMakeLists.txt      Recursively globs every .cu/.h under src/ into the `core` library
-  vector_add/         One folder per operation — header + .cu implementation(s) together
-    vector_add.h
-    vector_add.cu
+  vectorAdd/          One folder per operation — header + .cu implementation(s) together
+    vectorAdd.h
+    vectorAdd.cu
 tests/
   CMakeLists.txt      Globs every *_utest.cpp into the single `utest` executable
-  vector_add_utest.cpp
+  vectorAdd_utest.cpp
 vcpkg.json            Declares the GoogleTest dependency (installed by vcpkg)
 ```
 
 Each `src/<operation>/` folder owns one operation. To compare alternatives, declare
-several implementations of the same operation in its header (e.g. `vector_add_naive`,
-`vector_add_tiled`) and put them in one or more `.cu` files in that folder — they all
+several implementations of the same operation in its header (e.g. `vectorAddNaive`,
+`vectorAddTiled`) and put them in one or more `.cu` files in that folder — they all
 land in the `core` library automatically.
 
 ### Adding a new operation (or a new implementation to compare)
