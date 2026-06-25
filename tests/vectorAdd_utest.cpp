@@ -3,15 +3,16 @@
 #include <gtest/gtest.h>
 #include <cuda_runtime.h>
 
+#include <iostream>
 #include <vector>
 
 TEST(vectorAdd, MatchesCpuReferenceForLargeInput) {
-    constexpr int n = 10000;
+    size_t n = 10000;
     std::vector<float> a(n);
     std::vector<float> b(n);
     std::vector<float> out(n, 0.0f);
 
-    for (int i = 0; i < n; ++i) {
+    for (size_t i = 0; i < n; ++i) {
         a[i] = static_cast<float>(i) * 0.5f;
         b[i] = static_cast<float>(n - i);
     }
@@ -30,20 +31,24 @@ TEST(vectorAdd, MatchesCpuReferenceForLargeInput) {
     cudaEventCreate(&start);
     cudaEventCreate(&stop);
 
+    int iters = 200;
+    int elemCnt = static_cast<int>(n);
     cudaEventRecord(start);
-    vectorAdd(a_device, b_device, out_device, n);
+    for (int i = 0; i < iters; ++i) {
+        vectorAdd(a_device, b_device, out_device, elemCnt);
+    }
     cudaEventRecord(stop);
 
     cudaMemcpy(out.data(), out_device, n * sizeof(float), cudaMemcpyDeviceToHost);
 
-    for (int i = 0; i < n; ++i) {
+    for (size_t i = 0; i < n; ++i) {
         EXPECT_FLOAT_EQ(out[i], a[i] + b[i]) << "mismatch at index " << i;
     }
 
     cudaEventSynchronize(stop);
     float milliseconds = 0;
     cudaEventElapsedTime(&milliseconds, start, stop);
-    std::cout << "Time taken for vectorAdd kernel: " << milliseconds << " ms" << std::endl;
+    std::cout << "Avg. time for vectorAdd kernel over " << iters << " runs: " << milliseconds / static_cast<float>(iters) << " ms" << std::endl;
 
     cudaFree(a_device);
     cudaFree(b_device);

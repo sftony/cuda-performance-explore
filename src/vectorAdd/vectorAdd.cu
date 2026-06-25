@@ -1,4 +1,4 @@
-#include "vectorAdd/vectorAdd.h"
+#include "vectorAdd.h"
 
 #include <cuda_runtime.h>
 

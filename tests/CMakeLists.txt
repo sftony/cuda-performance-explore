@@ -11,5 +11,9 @@ file(GLOB_RECURSE UTEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*
 add_executable(utest ${UTEST_SOURCES})
 target_link_libraries(utest PRIVATE core GTest::gtest_main)
 
+if(MSVC)
+	target_compile_options(utest PRIVATE /Wall /wd4710 /wd5045)
+endif()
+
 include(GoogleTest)
 gtest_discover_tests(utest)
