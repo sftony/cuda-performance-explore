@@ -15,7 +15,7 @@ namespace CPE
         }
         else {
             // Run mode: scratch buffer provided -> run the actual transform.
-            return nppiFilterHoughLine_8u32f_C1R(img.ptr, img.pitch, imgSize, resolution, minVotes,
+            return nppiFilterHoughLine_8u32f_C1R(img.data, img.pitch, imgSize, resolution, minVotes,
                 lines, lineCapacity, lineCnt, buffer);
         }
     }

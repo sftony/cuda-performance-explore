@@ -1,5 +1,6 @@
 #include "houghLines/houghLines.h"
 #include "benchmark/benchmark.h"
+#include "Utils/RAII.h"
 
 #include <gtest/gtest.h>
 #include <cuda_runtime.h>
@@ -8,7 +9,7 @@
 #include <iostream>
 #include <vector>
 
-TEST(houghLines, DetectsLine) {
+TEST(calcHoughLinesV1, DetectsLine) {
     int width = 8192;
     int height = 1024;
 
@@ -19,23 +20,19 @@ TEST(houghLines, DetectsLine) {
         std::memset(h_img.data() + static_cast<size_t>(y) * width, 255, static_cast<size_t>(width));
     }
 
-    PitchedPtr<uint8_t> d_img;
-    d_img.w = width;
-    d_img.h = height;
-    size_t pitch = 0;
-    ASSERT_EQ(cudaMallocPitch(&d_img.ptr, &pitch, static_cast<size_t>(width) * sizeof(uint8_t),
-                              static_cast<size_t>(height)), cudaSuccess);
-    ASSERT_EQ(cudaMemcpy2D(d_img.ptr, pitch, h_img.data(), static_cast<size_t>(width) * sizeof(uint8_t),
+    PitchedMemory<uint8_t> d_imgMem(width, height);
+    PitchedPtr<uint8_t> d_img = d_imgMem.get();
+    ASSERT_EQ(cudaMemcpy2D(d_img.data, static_cast<size_t>(d_img.pitch), h_img.data(), 
+                           static_cast<size_t>(width) * sizeof(uint8_t),
                            static_cast<size_t>(width) * sizeof(uint8_t), static_cast<size_t>(height),
                            cudaMemcpyHostToDevice), cudaSuccess);
-    d_img.pitch = static_cast<int>(pitch);
 
     int maxLines = 256;
-    NppPointPolar* d_lines = nullptr;
-    int* d_lineCnt = nullptr;
-    ASSERT_EQ(cudaMalloc(&d_lines, maxLines * sizeof(NppPointPolar)), cudaSuccess);
+    LinearMemory<NppPointPolar> d_linesMem(maxLines);
+    NppPointPolar* d_lines = d_linesMem.get();
+    LinearMemory<int> d_lineCntMem(1);
+    int* d_lineCnt = d_lineCntMem.get();
     ASSERT_EQ(cudaMemset(d_lines, 0, maxLines * sizeof(NppPointPolar)), cudaSuccess);
-    ASSERT_EQ(cudaMalloc(&d_lineCnt, sizeof(int)), cudaSuccess);
     ASSERT_EQ(cudaMemset(d_lineCnt, 0, sizeof(int)), cudaSuccess);
 
     NppiSize roi{width, height};
@@ -45,13 +42,12 @@ TEST(houghLines, DetectsLine) {
     int bufferSize = 0;
     ASSERT_EQ(CPE::calcHoughLinesV1(d_img, resolution, minVotes, maxLines, d_lines, d_lineCnt,
                                     nullptr, &bufferSize), NPP_SUCCESS);
-    uint8_t* d_buffer = nullptr;
-    ASSERT_EQ(cudaMalloc(&d_buffer, static_cast<size_t>(bufferSize)), cudaSuccess);
+    LinearMemory<uint8_t> d_buffer(bufferSize);
 
     NppStatus status = NPP_SUCCESS;
     float ms = CPE::benchmarkMs([&] {
         status = CPE::calcHoughLinesV1(d_img, resolution, minVotes, maxLines, 
-                                       d_lines, d_lineCnt, d_buffer, &bufferSize);
+                                       d_lines, d_lineCnt, d_buffer.get(), &bufferSize);
     });
     ASSERT_EQ(status, NPP_SUCCESS);
     std::cout << "Avg. time for Hough transform: " << ms << " ms" << std::endl;
@@ -69,9 +65,4 @@ TEST(houghLines, DetectsLine) {
         EXPECT_NEAR(line.rho / spacing, std::roundf(line.rho / spacing), 1.0f);
         EXPECT_NEAR(line.theta, 90.0f, 1.0f);
     }
-
-    cudaFree(d_img.ptr);
-    cudaFree(d_lines);
-    cudaFree(d_lineCnt);
-    cudaFree(d_buffer);
 }

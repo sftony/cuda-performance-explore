@@ -2,8 +2,8 @@
 
 #include <cuda_runtime.h>
 
-namespace CPE {
-
+namespace CPE 
+{
 float benchmarkMs(const std::function<void()>& body, int timedRuns, int warmupRuns) 
 {
     for (int i = 0; i < warmupRuns; ++i) {
