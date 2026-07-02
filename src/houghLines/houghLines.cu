@@ -2,19 +2,21 @@
 
 #include <nppi_filtering_functions.h>
 
-NppStatus houghLines(const Npp8u* pSrc, int nSrcStep, NppiSize oSizeROI,
-                     NppPointPolar nDelta, int nThreshold,
-                     NppPointPolar* pDeviceLines, int nMaxLineCount,
-                     int* pDeviceLineCount, Npp8u* pDeviceBuffer, int* pBufferSize) 
+namespace CPE
 {
-    if (pDeviceBuffer == nullptr) {
-        // Query mode: no scratch buffer provided -> just report the size NPP needs.
-        return nppiFilterHoughLineGetBufferSize(oSizeROI, nDelta, nMaxLineCount, pBufferSize);
-    }
-    else {
-        // Run mode: scratch buffer provided -> run the actual transform.
-        return nppiFilterHoughLine_8u32f_C1R(pSrc, nSrcStep, oSizeROI, nDelta, nThreshold,
-            pDeviceLines, nMaxLineCount, pDeviceLineCount,
-            pDeviceBuffer);
+    NppStatus calcHoughLinesV1(const PitchedPtr<uint8_t>& img, NppPointPolar resolution, 
+                               int minVotes, int lineCapacity, NppPointPolar* lines,
+                               int* lineCnt, Npp8u* buffer, int* bufferSize)
+    {
+        NppiSize imgSize = { img.w, img.h };
+        if (buffer == nullptr) {
+            // Query mode: no scratch buffer provided -> just report the size NPP needs.            
+            return nppiFilterHoughLineGetBufferSize(imgSize, resolution, lineCapacity, bufferSize);
+        }
+        else {
+            // Run mode: scratch buffer provided -> run the actual transform.
+            return nppiFilterHoughLine_8u32f_C1R(img.ptr, img.pitch, imgSize, resolution, minVotes,
+                lines, lineCapacity, lineCnt, buffer);
+        }
     }
 }
