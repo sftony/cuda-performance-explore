@@ -26,7 +26,7 @@ public:
         int height = 1024;
         int lineSpacing = height / 100;
         int lineCnt = height / lineSpacing + 1;
-        std::vector<uint8_t>h_img(width * height, 0);
+        std::vector<uint8_t>h_img(static_cast<size_t>(width) * static_cast<size_t>(height), 0);
         for (int y = 0; y < height; y += lineSpacing) {
             std::memset(h_img.data() + static_cast<size_t>(y) * width, 255, static_cast<size_t>(width));
         }
@@ -48,7 +48,6 @@ public:
 
         int bufferSize = 0;
         int minVotes = width * 9 / 10;
-        float PI = 3.1415926f;
         NppPointPolar resolution{ 1.f, 1.f };
         ASSERT_EQ(testFn(d_img, resolution, minVotes, maxLines, d_lines, d_lineCnt,
             nullptr, &bufferSize), NPP_SUCCESS);

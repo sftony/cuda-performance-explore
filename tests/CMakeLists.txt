@@ -10,11 +10,11 @@ file(GLOB_RECURSE UTEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
 add_executable(utest ${UTEST_SOURCES} ${HEADERS})
-target_include_directories(utest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(utest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CUDAToolkit_INCLUDE_DIRS})
 target_link_libraries(utest PRIVATE core GTest::gtest_main)
 
 if(MSVC)
-	target_compile_options(utest PRIVATE /Wall /wd4710 /wd5045)
+	target_compile_options(utest PRIVATE /Wall /wd4710 /wd5045 /wd4820)
 endif()
 
 include(GoogleTest)

@@ -4,6 +4,7 @@
 #include <nppi_filtering_functions.h>
 
 #include <cassert>
+#include <cmath>
 #include <cuda/std/limits>
 
 namespace

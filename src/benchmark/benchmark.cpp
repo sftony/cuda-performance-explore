@@ -4,9 +4,9 @@
 
 namespace CPE 
 {
-float benchmarkMs(const std::function<void()>& body, int timedRuns, int warmupRuns) 
+float benchmarkMs(const std::function<void()>& body, int warmupCnt, int runCnt)
 {
-    for (int i = 0; i < warmupRuns; ++i) {
+    for (int i = 0; i < warmupCnt; ++i) {
         body();
     }
     cudaDeviceSynchronize();
@@ -17,7 +17,7 @@ float benchmarkMs(const std::function<void()>& body, int timedRuns, int warmupRu
     cudaEventCreate(&stop);
 
     cudaEventRecord(start);
-    for (int i = 0; i < timedRuns; ++i) {
+    for (int i = 0; i < runCnt; ++i) {
         body();
     }
     cudaEventRecord(stop);
@@ -28,6 +28,6 @@ float benchmarkMs(const std::function<void()>& body, int timedRuns, int warmupRu
     cudaEventDestroy(start);
     cudaEventDestroy(stop);
 
-    return timedRuns > 0 ? ms / static_cast<float>(timedRuns) : 0.0f;
+    return runCnt > 0 ? ms / static_cast<float>(runCnt) : 0.0f;
 }
 }  // namespace core

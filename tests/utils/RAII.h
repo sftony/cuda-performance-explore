@@ -18,12 +18,13 @@ public:
         if (cudaSuccess != cudaMalloc(&ptr, elementCnt * sizeof(T))) {
             throw std::runtime_error("Fail to malloc cuda linear memory.");
         }
-        this->elementCnt = elementCnt;
+        this->elementCnt = static_cast<size_t>(elementCnt);
     }
     ~LinearMemory() 
     {
-        if (cudaSuccess != cudaFree(ptr)) {
-            throw std::runtime_error("Fail to free cuda linear memory.");
+        cudaError_t err = cudaFree(ptr);
+        if (cudaSuccess != err) {
+            printf("Fail to free cuda linear memory. Cuda error = %s", cudaGetErrorString(err));
         }
     }
 
@@ -46,7 +47,7 @@ public:
     PitchedMemory(int width, int height)
     {
         size_t pitch = 0;
-        if (cudaSuccess != cudaMallocPitch(&ptr.data, &pitch, width * sizeof(T), height)) {
+        if (cudaSuccess != cudaMallocPitch(&ptr.data, &pitch, static_cast<size_t>(width) * sizeof(T), static_cast<size_t>(height))) {
             throw std::runtime_error("Fail to malloc cuda pitched memory.");
         }
         ptr.w = width;
@@ -55,8 +56,9 @@ public:
     }
     ~PitchedMemory()
     {
-        if (cudaSuccess != cudaFree(ptr.data)) {
-            throw std::runtime_error("Fail to free cuda pitched memory.");
+        cudaError_t err = cudaFree(ptr.data);
+        if (cudaSuccess != err) {
+            printf("Fail to free cuda pitched memory. Cuda error = %s", cudaGetErrorString(err));
         }
     }
 

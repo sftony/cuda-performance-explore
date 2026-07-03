@@ -5,6 +5,6 @@
 namespace CPE {
 
 float benchmarkMs(const std::function<void()>& body,
-                  int timedRuns = 100, int warmupRuns = 10);
+                  int warmupCnt = 10, int runCnt = 100);
 
 }  // namespace core
