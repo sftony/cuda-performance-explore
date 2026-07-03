@@ -7,12 +7,14 @@ find_package(GTest CONFIG REQUIRED)
 # follow the `xxx_utest.cpp` naming convention and are picked up automatically;
 # CONFIGURE_DEPENDS re-globs when a new one is added.
 file(GLOB_RECURSE UTEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*_utest.cpp")
+file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
-add_executable(utest ${UTEST_SOURCES})
+add_executable(utest ${UTEST_SOURCES} ${HEADERS})
+target_include_directories(utest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CUDAToolkit_INCLUDE_DIRS})
 target_link_libraries(utest PRIVATE core GTest::gtest_main)
 
 if(MSVC)
-	target_compile_options(utest PRIVATE /Wall /wd4710 /wd5045)
+	target_compile_options(utest PRIVATE /Wall /wd4710 /wd5045 /wd4820)
 endif()
 
 include(GoogleTest)

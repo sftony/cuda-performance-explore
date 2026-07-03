@@ -1,4 +1,5 @@
 #include "vectorAdd/vectorAdd.h"
+#include "benchmark/benchmark.h"
 
 #include <gtest/gtest.h>
 #include <cuda_runtime.h>
@@ -27,32 +28,18 @@ TEST(vectorAdd, MatchesCpuReferenceForLargeInput) {
     cudaMemcpy(b_device, b.data(), n * sizeof(float), cudaMemcpyHostToDevice);
     cudaMemset(out_device, 0, n * sizeof(float));
 
-    cudaEvent_t start, stop;
-    cudaEventCreate(&start);
-    cudaEventCreate(&stop);
-
-    int iters = 200;
     int elemCnt = static_cast<int>(n);
-    cudaEventRecord(start);
-    for (int i = 0; i < iters; ++i) {
+    float ms = CPE::benchmarkMs([&] {
         vectorAdd(a_device, b_device, out_device, elemCnt);
-    }
-    cudaEventRecord(stop);
+    });
+    std::cout << "Avg. time for vectorAdd kernel: " << ms << " ms" << std::endl;
 
     cudaMemcpy(out.data(), out_device, n * sizeof(float), cudaMemcpyDeviceToHost);
-
     for (size_t i = 0; i < n; ++i) {
         EXPECT_FLOAT_EQ(out[i], a[i] + b[i]) << "mismatch at index " << i;
     }
 
-    cudaEventSynchronize(stop);
-    float milliseconds = 0;
-    cudaEventElapsedTime(&milliseconds, start, stop);
-    std::cout << "Avg. time for vectorAdd kernel over " << iters << " runs: " << milliseconds / static_cast<float>(iters) << " ms" << std::endl;
-
     cudaFree(a_device);
     cudaFree(b_device);
     cudaFree(out_device);
-    cudaEventDestroy(start);
-    cudaEventDestroy(stop);
 }

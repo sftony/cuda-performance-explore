@@ -1,4 +1,6 @@
 #include "houghLines/houghLines.h"
+#include "benchmark/benchmark.h"
+#include "Utils/RAII.h"
 
 #include <gtest/gtest.h>
 #include <cuda_runtime.h>
@@ -7,82 +9,82 @@
 #include <iostream>
 #include <vector>
 
-TEST(houghLines, DetectsLine) {
-    int width = 8192;
-    int height = 1024;
-    int x1 = 60;
-    int x2 = 160;
+class TestFixture
+{
+public:
 
-    std::vector<Npp8u> h_img(static_cast<size_t>(width) * height, 0);
-    int lineSpacing = height / 100;
-    int lineCnt = height / lineSpacing + 1;
-    for (int y = 0; y < height; y += lineSpacing) {
-        std::memset(h_img.data() + static_cast<size_t>(y) * width, 255, width);
+    TestFixture() {}
+    ~TestFixture() {}
+
+    TestFixture(const TestFixture&) = delete;
+    TestFixture& operator=(const TestFixture&) = delete;
+
+    template <typename F>
+    void runTest(F&& testFn, int warmupCnt = 10, int runCnt = 100)
+    {
+        int width = 8192;
+        int height = 1024;
+        int lineSpacing = height / 100;
+        int lineCnt = height / lineSpacing + 1;
+        std::vector<uint8_t>h_img(static_cast<size_t>(width) * static_cast<size_t>(height), 0);
+        for (int y = 0; y < height; y += lineSpacing) {
+            std::memset(h_img.data() + static_cast<size_t>(y) * width, 255, static_cast<size_t>(width));
+        }
+
+        PitchedMemory<uint8_t> d_imgMem(width, height);
+        PitchedPtr<uint8_t> d_img = d_imgMem.get();
+        ASSERT_EQ(cudaMemcpy2D(d_img.data, static_cast<size_t>(d_img.pitch), h_img.data(),
+            static_cast<size_t>(width) * sizeof(uint8_t),
+            static_cast<size_t>(width) * sizeof(uint8_t), static_cast<size_t>(height),
+            cudaMemcpyHostToDevice), cudaSuccess);
+
+        int maxLines = 256;
+        LinearMemory<NppPointPolar> d_linesMem(maxLines);
+        NppPointPolar* d_lines = d_linesMem.get();
+        LinearMemory<int> d_lineCntMem(1);
+        int* d_lineCnt = d_lineCntMem.get();
+        ASSERT_EQ(cudaMemset(d_lines, 0, maxLines * sizeof(NppPointPolar)), cudaSuccess);
+        ASSERT_EQ(cudaMemset(d_lineCnt, 0, sizeof(int)), cudaSuccess);
+
+        int bufferSize = 0;
+        int minVotes = width * 9 / 10;
+        NppPointPolar resolution{ 1.f, 1.f };
+        ASSERT_EQ(testFn(d_img, resolution, minVotes, maxLines, d_lines, d_lineCnt,
+            nullptr, &bufferSize), NPP_SUCCESS);
+        LinearMemory<uint8_t> d_buffer(bufferSize);
+
+        NppStatus status = NPP_ERROR;
+        float ms = CPE::benchmarkMs([&] {
+            status = testFn(d_img, resolution, minVotes, maxLines, d_lines, d_lineCnt,
+                            d_buffer.get(), &bufferSize);
+            }, runCnt, warmupCnt);
+        ASSERT_EQ(status, NPP_SUCCESS);
+        std::cout << "Avg. time for Hough transform: " << ms << " ms" << std::endl;
+
+        int count = 0;
+        ASSERT_EQ(cudaMemcpy(&count, d_lineCnt, sizeof(int), cudaMemcpyDeviceToHost), cudaSuccess);
+        count = std::clamp(count, 0, maxLines);
+        ASSERT_EQ(count, lineCnt);
+
+        std::vector<NppPointPolar> lines(static_cast<size_t>(count));
+        ASSERT_EQ(cudaMemcpy(lines.data(), d_lines, static_cast<size_t>(count) * sizeof(NppPointPolar),
+            cudaMemcpyDeviceToHost), cudaSuccess);
+        for (auto& line : lines) {
+            const float spacing = static_cast<float>(lineSpacing);
+            EXPECT_NEAR(line.rho / spacing, std::roundf(line.rho / spacing), 1.0f);
+            EXPECT_NEAR(line.theta, 90.0f, 1.0f);
+        }
     }
+};
 
-    Npp8u* d_img = nullptr;
-    size_t pitch = 0;
-    ASSERT_EQ(cudaMallocPitch(&d_img, &pitch, static_cast<size_t>(width) * sizeof(Npp8u),
-                              static_cast<size_t>(height)), cudaSuccess);
-    ASSERT_EQ(cudaMemcpy2D(d_img, pitch, h_img.data(), static_cast<size_t>(width) * sizeof(Npp8u),
-                           static_cast<size_t>(width) * sizeof(Npp8u), static_cast<size_t>(height),
-                           cudaMemcpyHostToDevice), cudaSuccess);
+TEST(calcHoughLinesV1, DetectLines)
+{
+    TestFixture testCase;
+    testCase.runTest(CPE::calcHoughLinesV1);
+}
 
-    int maxLines = 256;
-    NppPointPolar* d_lines = nullptr;
-    int* d_count = nullptr;
-    ASSERT_EQ(cudaMalloc(&d_lines, maxLines * sizeof(NppPointPolar)), cudaSuccess);
-    ASSERT_EQ(cudaMemset(d_lines, 0, maxLines * sizeof(NppPointPolar)), cudaSuccess);
-    ASSERT_EQ(cudaMalloc(&d_count, sizeof(int)), cudaSuccess);
-    ASSERT_EQ(cudaMemset(d_count, 0, sizeof(int)), cudaSuccess);
-
-    NppiSize roi{width, height};
-    NppPointPolar delta{1.0f, 1.0f};
-    int threshold = width * 9 / 10;
-
-    int bufferSize = 0;
-    ASSERT_EQ(houghLines(nullptr, 0, roi, delta, 0, nullptr, maxLines, nullptr,
-                         nullptr, &bufferSize), NPP_SUCCESS);
-    Npp8u* d_buffer = nullptr;
-    ASSERT_EQ(cudaMalloc(&d_buffer, static_cast<size_t>(bufferSize)), cudaSuccess);
-
-    cudaEvent_t start, stop;
-    cudaEventCreate(&start);
-    cudaEventCreate(&stop);
-
-    NppStatus status;
-    int iters = 100;
-    cudaEventRecord(start);
-    for (int i = 0; i < iters; ++i) {
-        status = houghLines(d_img, static_cast<int>(pitch), roi, delta, threshold, d_lines,
-                            maxLines, d_count, d_buffer, nullptr);
-    }
-    cudaEventRecord(stop);
-    ASSERT_EQ(status, NPP_SUCCESS);
-
-    int count = 0;
-    ASSERT_EQ(cudaMemcpy(&count, d_count, sizeof(int), cudaMemcpyDeviceToHost), cudaSuccess);
-    count = std::clamp(count, 0, maxLines);
-    ASSERT_EQ(count, lineCnt);
-
-    std::vector<NppPointPolar> lines(static_cast<size_t>(count));
-    ASSERT_EQ(cudaMemcpy(lines.data(), d_lines, static_cast<size_t>(count) * sizeof(NppPointPolar),
-                         cudaMemcpyDeviceToHost), cudaSuccess);
-    for(auto& line : lines) {
-        EXPECT_NEAR(line.rho / lineSpacing, std::roundf(line.rho / lineSpacing), 1.0f);
-        EXPECT_NEAR(line.theta, 90.0f, 1.0f);
-    }
-
-    cudaEventSynchronize(stop);
-    float milliseconds = 0;
-    cudaEventElapsedTime(&milliseconds, start, stop);
-    std::cout << "Avg. time for Hough transform over " << iters << " runs: " 
-        << milliseconds / static_cast<float>(iters) << " ms" << std::endl;
-
-    cudaFree(d_img);
-    cudaFree(d_lines);
-    cudaFree(d_count);
-    cudaFree(d_buffer);
-    cudaEventDestroy(start);
-    cudaEventDestroy(stop);
+TEST(calcHoughLinesV2, DetecLines)
+{
+    TestFixture testCase;
+    testCase.runTest(CPE::calcHoughLinesV2, 1, 1);
 }
