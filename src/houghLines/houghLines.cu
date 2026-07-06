@@ -55,7 +55,7 @@ namespace
         assert(gridDim.x == 1 && gridDim.y == 1 && gridDim.z == 1);
 
         int start = 0;
-        for (int i = threadIdx.x; start < lineCapacity && i < elemCapacity; i += warpSize) {
+        for (int i = threadIdx.x; start < lineCapacity; i += warpSize) {
             bool isValid = (i < elemCapacity);
             bool peekLine = isValid ? votes[i] >= minVote : false;
             int rhoId = isValid ? location[i] / thetaBins : 0;
@@ -70,6 +70,9 @@ namespace
                 lines[start + shift] = line;
             }
             start += __popc(mask);
+            if(mask != 0xFFFFFFFF) {
+                break;
+            }
             __syncwarp();
         }
 
