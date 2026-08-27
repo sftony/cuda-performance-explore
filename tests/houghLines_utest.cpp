@@ -1,13 +1,12 @@
-#include "houghLines/houghLines.h"
-#include "benchmark/benchmark.h"
-#include "Utils/RAII.h"
-
 #include <gtest/gtest.h>
 #include <cuda_runtime.h>
-
 #include <algorithm>
 #include <iostream>
 #include <vector>
+
+#include "houghLines/houghLines.h"
+#include "benchmark/benchmark.h"
+#include "utils/RAII.h"
 
 class TestFixture
 {
