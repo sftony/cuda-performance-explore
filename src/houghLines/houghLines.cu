@@ -38,6 +38,30 @@ namespace
         }
     }
 
+    __global__ void accumHoughTransformKernelV2(PitchedPtr<uint8_t> img,
+                                                float rhoRes, float thetaRes,
+                                                int rhoBins, int thetaBins, int* accumulator)
+    {
+        int tid = blockIdx.x * blockDim.x + threadIdx.x;
+        int totalPixels = img.w * img.h;
+        if (tid < totalPixels) {
+            int x = tid % img.w;
+            int y = tid / img.w;
+            if (img.row(y)[x] != 0) {
+                float xf = static_cast<float>(x);
+                float yf = static_cast<float>(y);
+                for(int i = 0; i < thetaBins; ++i) {
+                    float radian = static_cast<float>(i) * thetaRes / 180.f * PI;
+                    float rho = xf * cosf(radian) + yf * sinf(radian);
+                    int rhoId = static_cast<int>(roundf(rho / rhoRes)) + (rhoBins / 2);
+                    if (rhoId >= 0 && rhoId < rhoBins) {
+                        atomicAdd(&accumulator[rhoId * thetaBins + i], 1);
+                    }
+                }
+            }
+        }
+    }
+
     template <typename T>
     __global__ void initSequential(int bufferSize, T* buffer)
     {
@@ -120,7 +144,7 @@ namespace CPE
             int gridSize = (img.w * img.h + warpPerBlock - 1) / warpPerBlock;
             int* votes = reinterpret_cast<int*>(buffer);
             cudaMemset(votes, 0, thetaBins * rhoBins * sizeof(int));
-            accumHoughTransformKernel <<< gridSize, blockSize>>> (img, static_cast<float>(resolution.rho), 
+            accumHoughTransformKernel <<< gridSize, blockSize>>> (img, static_cast<float>(resolution.rho),
                 static_cast<float>(resolution.theta), rhoBins, thetaBins, votes);
 
             int totalBins = thetaBins * rhoBins;
@@ -138,5 +162,46 @@ namespace CPE
 
             return NPP_SUCCESS;
         }        
+    }
+
+    NppStatus calcHoughLinesV3(const PitchedPtr<uint8_t>& img, NppPointPolar resolution,
+                               int minVotes, int lineCapacity, NppPointPolar* lines,
+                               int* lineCnt, uint8_t* buffer, int* bufferSize)
+    {
+        int thetaBins = static_cast<int>(std::ceilf(180.f / resolution.theta));
+        int rhoBins = static_cast<int>(std::ceilf(2.f * std::sqrtf(img.w * img.w + img.h * img.h) / resolution.rho));
+        if (buffer == nullptr) {
+
+            size_t sortBufferSize = 0;
+            int* dummyPtr = nullptr;
+            cub::DeviceRadixSort::SortPairsDescending(nullptr, sortBufferSize, dummyPtr, dummyPtr, dummyPtr, dummyPtr, thetaBins * rhoBins);
+            *bufferSize = thetaBins * rhoBins * sizeof(int) * 4 + static_cast<int>(sortBufferSize);
+            return NPP_SUCCESS;
+        }
+        else {
+            //------------------------------different from calcHoughLinesV2------------------------------//
+            int blockSize = 256;
+            int gridSize = (img.w * img.h + blockSize - 1) / blockSize;
+            int* votes = reinterpret_cast<int*>(buffer);
+            cudaMemset(votes, 0, thetaBins * rhoBins * sizeof(int));
+            accumHoughTransformKernelV2 << < gridSize, blockSize >> > (img, static_cast<float>(resolution.rho),
+                static_cast<float>(resolution.theta), rhoBins, thetaBins, votes);
+            //-------------------------------------------------------------------------------------------//
+
+            int totalBins = thetaBins * rhoBins;
+            int* location = votes + totalBins;
+            initSequential << < (totalBins + blockSize - 1) / blockSize, blockSize >> > (totalBins, location);
+
+            int* sortedVotes = location + totalBins;
+            int* sortedLocation = sortedVotes + totalBins;
+            uint8_t* sortBuffer = reinterpret_cast<uint8_t*>(sortedLocation + totalBins);
+            size_t sortBufferSize = static_cast<size_t>(*bufferSize - 4 * totalBins * sizeof(int));
+            cub::DeviceRadixSort::SortPairsDescending(sortBuffer, sortBufferSize, votes, sortedVotes, location, sortedLocation, totalBins);
+
+            findTopKLines << < 1, 32 >> > (sortedVotes, sortedLocation, thetaBins, static_cast<float>(resolution.theta),
+                rhoBins, static_cast<float>(resolution.rho), totalBins, minVotes, lineCapacity, lines, lineCnt);
+
+            return NPP_SUCCESS;
+        }
     }
 }

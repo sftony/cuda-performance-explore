@@ -86,5 +86,11 @@ TEST(calcHoughLinesV1, DetectLines)
 TEST(calcHoughLinesV2, DetecLines)
 {
     TestFixture testCase;
-    testCase.runTest(CPE::calcHoughLinesV2, 1, 1);
+    testCase.runTest(CPE::calcHoughLinesV2);
+}
+
+TEST(calcHoughLinesV3, DetecLines)
+{
+    TestFixture testCase;
+    testCase.runTest(CPE::calcHoughLinesV3);
 }
